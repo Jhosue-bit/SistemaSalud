@@ -1,8 +1,5 @@
 
 from sistema_salud import SistemaSalud
-from paciente import Paciente
-from cita import Cita
-from atencion_medica import AtencionMedica
 
 
 def mostrar_menu():
@@ -21,6 +18,25 @@ def mostrar_menu():
     print("===================================")
 
 
+
+def mostrar_detalles(registro, nivel=0):
+    sangria = "    " * nivel
+
+    for campo, valor in registro.items():
+
+        # Evitar mostrar DNI y teléfono en los listados
+        if campo in ("dni", "telefono"):
+            continue
+
+        nombre_campo = campo.replace("_", " ").capitalize()
+
+        if isinstance(valor, dict):
+            print(f"{sangria}{nombre_campo}:")
+            mostrar_detalles(valor, nivel + 1)
+        else:
+            print(f"{sangria}{nombre_campo}: {valor}")
+
+
 def mostrar_registros(titulo, registros):
     print(f"\n{titulo}")
     print("=" * 50)
@@ -29,18 +45,18 @@ def mostrar_registros(titulo, registros):
         print("No hay registros disponibles.")
         return
 
-    for registro in registros:
-        for campo, valor in registro.items():
-            print(f"{campo.replace('_', ' ').capitalize()}: {valor}")
+    for numero, registro in enumerate(registros, start=1):
+        print(f"\nRegistro N° {numero}")
         print("-" * 50)
+
+        mostrar_detalles(registro)
+
+        print("-" * 50)
+
 
 
 def ejecutar_sistema():
     sistema = SistemaSalud()
-
-    gestor_pacientes = sistema.obtener_gestor_pacientes()
-    gestor_citas = sistema.obtener_gestor_citas()
-    gestor_atenciones = sistema.obtener_gestor_atenciones()
 
     while True:
         mostrar_menu()
@@ -61,17 +77,16 @@ def ejecutar_sistema():
                 ]):
                     raise ValueError("Todos los campos son obligatorios.")
 
-                paciente = Paciente(
+                sistema.registrar_paciente(
                     id_paciente, nombres, apellidos, dni, telefono
                 )
 
-                gestor_pacientes.registrar_paciente(paciente)
                 print("Paciente registrado correctamente.")
 
             elif opcion == "2":
                 mostrar_registros(
                     "LISTA DE PACIENTES",
-                    gestor_pacientes.listar_pacientes()
+                    sistema.listar_pacientes()
                 )
 
             elif opcion == "3":
@@ -86,20 +101,16 @@ def ejecutar_sistema():
                 if not all([id_cita, id_paciente, fecha, hora, motivo]):
                     raise ValueError("Todos los campos son obligatorios.")
 
-                paciente = gestor_pacientes.buscar_paciente(id_paciente)
+                sistema.registrar_cita(
+                    id_cita, id_paciente, fecha, hora, motivo
+                )
 
-                if paciente is None:
-                    raise ValueError("No se encontró el paciente.")
-
-                cita = Cita(id_cita, paciente, fecha, hora, motivo)
-
-                gestor_citas.registrar_cita(cita)
                 print("Cita registrada correctamente.")
 
             elif opcion == "4":
                 mostrar_registros(
                     "LISTA DE CITAS",
-                    gestor_citas.listar_citas()
+                    sistema.listar_citas()
                 )
 
             elif opcion == "5":
@@ -119,25 +130,17 @@ def ejecutar_sistema():
                         "son obligatorios."
                     )
 
-                cita = gestor_citas.buscar_cita(id_cita)
-
-                if cita is None:
-                    raise ValueError("No se encontró la cita.")
-
-                atencion = AtencionMedica(
-                    id_atencion, cita, diagnostico,
+                sistema.registrar_atencion(
+                    id_atencion, id_cita, diagnostico,
                     tratamiento, observaciones
                 )
-
-                gestor_atenciones.registrar_atencion(atencion)
-                cita.cambiar_estado("Atendida")
 
                 print("Atención médica registrada correctamente.")
 
             elif opcion == "6":
                 mostrar_registros(
                     "LISTA DE ATENCIONES MÉDICAS",
-                    gestor_atenciones.listar_atenciones()
+                    sistema.listar_atenciones()
                 )
 
             elif opcion == "7":

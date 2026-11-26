@@ -13,6 +13,7 @@ from atencion_medica import AtencionMedica
 class SistemaSalud:
     """
     Coordina los componentes principales del sistema de salud.
+    Implementa el patrón de diseño Fachada (Facade).
     """
 
     def __init__(self):
@@ -29,6 +30,68 @@ class SistemaSalud:
         )
 
         self.cargar_datos()
+
+    # Registrar un paciente mediante la fachada
+    def registrar_paciente(
+        self, id_paciente, nombres, apellidos, dni, telefono
+    ):
+        paciente = Paciente(
+            id_paciente, nombres, apellidos, dni, telefono
+        )
+
+        self.__gestor_pacientes.registrar_paciente(paciente)
+
+    # Listar pacientes mediante la fachada
+    def listar_pacientes(self):
+        return self.__reporte.generar_reporte_pacientes()
+
+    # Registrar una cita mediante la fachada
+    def registrar_cita(
+        self, id_cita, id_paciente, fecha, hora, motivo
+    ):
+        paciente = self.__gestor_pacientes.buscar_paciente(
+            id_paciente
+        )
+
+        if paciente is None:
+            raise ValueError("No se encontró el paciente.")
+
+        cita = Cita(
+            id_cita, paciente, fecha, hora, motivo
+        )
+
+        self.__gestor_citas.registrar_cita(cita)
+
+    # Listar citas mediante la fachada
+    def listar_citas(self):
+        return self.__gestor_citas.listar_citas()
+
+    # Registrar una atención mediante la fachada
+    def registrar_atencion(
+        self, id_atencion, id_cita, diagnostico,
+        tratamiento, observaciones
+    ):
+        cita = self.__gestor_citas.buscar_cita(id_cita)
+
+        if cita is None:
+            raise ValueError("No se encontró la cita.")
+
+        atencion = AtencionMedica(
+            id_atencion, cita, diagnostico,
+            tratamiento, observaciones
+        )
+
+        self.__gestor_atenciones.registrar_atencion(atencion)
+
+        cita.cambiar_estado("Atendida")
+
+    # Listar atenciones mediante la fachada
+    def listar_atenciones(self):
+        return self.__gestor_atenciones.listar_atenciones()
+
+    # Obtener citas pendientes
+    def obtener_citas_pendientes(self):
+        return self.__reporte.obtener_citas_pendientes()
 
     # Obtener los gestores
     def obtener_gestor_pacientes(self):
@@ -87,7 +150,10 @@ class SistemaSalud:
             # Recuperar citas
             for datos in citas:
                 id_paciente = datos["paciente"]["id"]
-                paciente = self.__gestor_pacientes.buscar_paciente(id_paciente)
+
+                paciente = self.__gestor_pacientes.buscar_paciente(
+                    id_paciente
+                )
 
                 if paciente is None:
                     raise ValueError(
@@ -103,11 +169,13 @@ class SistemaSalud:
                 )
 
                 cita.cambiar_estado(datos["estado"])
+
                 self.__gestor_citas.registrar_cita(cita)
 
             # Recuperar atenciones médicas
             for datos in atenciones:
                 id_cita = datos["cita"]["id_cita"]
+
                 cita = self.__gestor_citas.buscar_cita(id_cita)
 
                 if cita is None:

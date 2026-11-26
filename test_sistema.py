@@ -1,3 +1,5 @@
+from conexion_datos import ConexionDatos
+from sistema_salud import SistemaSalud
 
 import pytest
 
@@ -228,3 +230,64 @@ def test_reporte_pacientes_sin_datos_sensibles():
 
     assert "dni" not in resultado[0]
     assert "telefono" not in resultado[0]
+
+
+def test_patron_singleton():
+    conexion1 = ConexionDatos.obtener_instancia()
+    conexion2 = ConexionDatos.obtener_instancia()
+    conexion3 = ConexionDatos()
+
+    assert conexion1 is conexion2
+    assert conexion1 is conexion3
+
+
+def test_patron_fachada(monkeypatch):
+    monkeypatch.setattr(
+        ConexionDatos,
+        "cargar_datos",
+        lambda self, nombre_archivo: []
+    )
+
+    sistema = SistemaSalud()
+
+    sistema.registrar_paciente(
+        "P200", "Ana", "Torres",
+        "12345678", "987654321"
+    )
+
+    sistema.registrar_cita(
+        "C200", "P200",
+        "2026-11-26", "10:00",
+        "Consulta general"
+    )
+
+    sistema.registrar_atencion(
+        "A200", "C200",
+        "Diagnostico de prueba",
+        "Tratamiento de prueba",
+        "Sin observaciones"
+    )
+
+    resumen = sistema.mostrar_resumen()
+
+    assert resumen["total_pacientes"] == 1
+    assert resumen["total_citas"] == 1
+    assert resumen["total_atenciones"] == 1
+    assert sistema.listar_citas()[0]["estado"] == "Atendida"
+
+
+def test_fachada_paciente_inexistente(monkeypatch):
+    monkeypatch.setattr(
+        ConexionDatos,
+        "cargar_datos",
+        lambda self, nombre_archivo: []
+    )
+
+    sistema = SistemaSalud()
+
+    with pytest.raises(ValueError):
+        sistema.registrar_cita(
+            "C300", "P999",
+            "2026-11-26", "11:00",
+            "Consulta general"
+        )
