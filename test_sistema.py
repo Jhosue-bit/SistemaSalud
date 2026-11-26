@@ -291,3 +291,58 @@ def test_fachada_paciente_inexistente(monkeypatch):
             "2026-11-26", "11:00",
             "Consulta general"
         )
+
+
+
+def test_principio_sustitucion_liskov():
+    def obtener_datos_generales(persona: Persona):
+        datos = persona.obtener_datos()
+
+        return (
+            datos["id"],
+            datos["nombres"],
+            datos["apellidos"]
+        )
+
+    persona = Persona(
+        "P400", "Ana", "Torres"
+    )
+
+    paciente = Paciente(
+        "P400", "Ana", "Torres",
+        "12345678", "987654321"
+    )
+
+    assert isinstance(paciente, Persona)
+
+    assert obtener_datos_generales(persona) == (
+        "P400", "Ana", "Torres"
+    )
+
+    assert obtener_datos_generales(paciente) == (
+        "P400", "Ana", "Torres"
+    )
+
+
+def test_gestor_pacientes_dni_duplicado():
+    gestor = GestorPacientes()
+
+    paciente1 = Paciente(
+        "P401", "Ana", "Torres",
+        "12345678", "987654321"
+    )
+
+    paciente2 = Paciente(
+        "P402", "Maria", "Lopez",
+        "12345678", "987654322"
+    )
+
+    gestor.registrar_paciente(paciente1)
+
+    with pytest.raises(
+        ValueError,
+        match="Ya existe un paciente con ese DNI."
+    ):
+        gestor.registrar_paciente(paciente2)
+
+    assert gestor.contar_pacientes() == 1
