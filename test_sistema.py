@@ -1,3 +1,5 @@
+from cryptography.fernet import Fernet
+
 from conexion_datos import ConexionDatos
 from sistema_salud import SistemaSalud
 
@@ -346,3 +348,178 @@ def test_gestor_pacientes_dni_duplicado():
         gestor.registrar_paciente(paciente2)
 
     assert gestor.contar_pacientes() == 1
+
+
+
+# Entorno aislado para las pruebas de cifrado
+@pytest.fixture
+def conexion_temporal(tmp_path, monkeypatch):
+    carpeta_datos = tmp_path / "Datos"
+    carpeta_datos.mkdir()
+
+    cifrador = Fernet(Fernet.generate_key())
+
+    conexion = ConexionDatos.obtener_instancia()
+
+    monkeypatch.setattr(
+        conexion,
+        "_ConexionDatos__carpeta_datos",
+        str(carpeta_datos)
+    )
+
+    monkeypatch.setattr(
+        conexion,
+        "_ConexionDatos__cifrador",
+        cifrador
+    )
+
+    return conexion, carpeta_datos
+
+
+# Prueba 20: almacenamiento cifrado
+def test_almacenamiento_cifrado(conexion_temporal):
+    conexion, carpeta = conexion_temporal
+
+    datos = [
+        {
+            "id": "P001",
+            "nombres": "Paciente Ficticio",
+            "dni": "00000001"
+        }
+    ]
+
+    conexion.guardar_datos("pacientes.json", datos)
+
+    archivo = carpeta / "pacientes.enc"
+
+    assert archivo.exists()
+
+    contenido = archivo.read_bytes()
+
+    assert b"Paciente Ficticio" not in contenido
+    assert b"00000001" not in contenido
+    assert not (carpeta / "pacientes.json").exists()
+
+
+# Prueba 21: descifrado correcto
+def test_descifrado_correcto(conexion_temporal):
+    conexion, carpeta = conexion_temporal
+
+    datos = [
+        {
+            "id": "P002",
+            "nombres": "Paciente de prueba"
+        }
+    ]
+
+    conexion.guardar_datos("pacientes.json", datos)
+
+    recuperados = conexion.cargar_datos("pacientes.json")
+
+    assert recuperados == datos
+
+
+# Prueba 22: detección de archivos alterados
+def test_archivo_cifrado_alterado(conexion_temporal):
+    conexion, carpeta = conexion_temporal
+
+    conexion.guardar_datos(
+        "pacientes.json",
+        [{"id": "P003"}]
+    )
+
+    archivo = carpeta / "pacientes.enc"
+
+    contenido = archivo.read_bytes()
+
+    archivo.write_bytes(b"X" + contenido[1:])
+
+    with pytest.raises(
+        ValueError,
+        match="No se pudo descifrar"
+    ):
+        conexion.cargar_datos("pacientes.json")
+
+
+# Prueba 23: detección de clave incorrecta
+def test_clave_incorrecta(conexion_temporal, monkeypatch):
+    conexion, carpeta = conexion_temporal
+
+    conexion.guardar_datos(
+        "pacientes.json",
+        [{"id": "P004"}]
+    )
+
+    cifrador_incorrecto = Fernet(Fernet.generate_key())
+
+    monkeypatch.setattr(
+        conexion,
+        "_ConexionDatos__cifrador",
+        cifrador_incorrecto
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="No se pudo descifrar"
+    ):
+        conexion.cargar_datos("pacientes.json")
+
+
+# Prueba 24: persistencia de registros cifrados
+def test_persistencia_cifrada(conexion_temporal):
+    conexion, carpeta = conexion_temporal
+
+    sistema = SistemaSalud()
+
+    sistema.registrar_paciente(
+        "P500",
+        "Paciente",
+        "Ficticio",
+        "00000005",
+        "900000005"
+    )
+
+    sistema.registrar_cita(
+        "C500",
+        "P500",
+        "2026-12-01",
+        "10:00",
+        "Consulta de prueba"
+    )
+
+    sistema.registrar_atencion(
+        "A500",
+        "C500",
+        "Diagnostico de prueba",
+        "Tratamiento de prueba",
+        "Observacion de prueba"
+    )
+
+    sistema.guardar_datos()
+
+    assert (carpeta / "pacientes.enc").exists()
+    assert (carpeta / "citas.enc").exists()
+    assert (carpeta / "atenciones.enc").exists()
+
+    sistema_recuperado = SistemaSalud()
+
+    assert sistema_recuperado.mostrar_resumen() == {
+        "total_pacientes": 1,
+        "total_citas": 1,
+        "total_atenciones": 1
+    }
+
+    assert (
+        sistema_recuperado.listar_pacientes()
+        == sistema.listar_pacientes()
+    )
+
+    assert (
+        sistema_recuperado.listar_citas()
+        == sistema.listar_citas()
+    )
+
+    assert (
+        sistema_recuperado.listar_atenciones()
+        == sistema.listar_atenciones()
+    )

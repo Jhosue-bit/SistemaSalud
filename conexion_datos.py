@@ -1,11 +1,13 @@
 
 import json
 import os
+from pathlib import Path
+from cryptography.fernet import Fernet, InvalidToken
 
 
 class ConexionDatos:
     """
-    Administra el acceso a los archivos JSON del sistema.
+    Administra el almacenamiento cifrado de datos JSON.
     Implementa el patrón Singleton.
     """
 
@@ -24,11 +26,30 @@ class ConexionDatos:
         self.__carpeta_datos = "Datos"
         os.makedirs(self.__carpeta_datos, exist_ok=True)
 
+        self.__cifrador = self.__cargar_clave()
+
         self._inicializado = True
 
-    def __obtener_ruta(self, nombre_archivo):
-        """Valida el nombre y obtiene la ruta dentro de Datos."""
+    # Cargar la clave de cifrado
+    def __cargar_clave(self):
+        ruta_clave = Path("clave.key")
 
+        if not ruta_clave.is_file():
+            raise FileNotFoundError(
+                "No se encontró la clave de cifrado."
+            )
+
+        try:
+            clave = ruta_clave.read_bytes()
+            return Fernet(clave)
+
+        except (OSError, ValueError) as error:
+            raise ValueError(
+                "No se pudo cargar una clave de cifrado válida."
+            ) from error
+
+    # Validar el nombre y obtener la ruta
+    def __obtener_ruta(self, nombre_archivo):
         if (
             not isinstance(nombre_archivo, str)
             or not nombre_archivo.endswith(".json")
@@ -36,40 +57,80 @@ class ConexionDatos:
         ):
             raise ValueError("Nombre de archivo JSON no válido.")
 
-        return os.path.join(self.__carpeta_datos, nombre_archivo)
+        nombre_cifrado = nombre_archivo[:-5] + ".enc"
 
-    # Guardar información en un archivo JSON
+        return os.path.join(
+            self.__carpeta_datos,
+            nombre_cifrado
+        )
+
+    # Cifrar y guardar información
     def guardar_datos(self, nombre_archivo, datos):
         ruta = self.__obtener_ruta(nombre_archivo)
 
         try:
-            with open(ruta, "w", encoding="utf-8") as archivo:
-                json.dump(
-                    datos,
-                    archivo,
-                    indent=4,
-                    ensure_ascii=False
-                )
+            contenido_json = json.dumps(
+                datos,
+                ensure_ascii=False,
+                indent=4
+            )
+
+            datos_cifrados = self.__cifrador.encrypt(
+                contenido_json.encode("utf-8")
+            )
+
+            ruta_temporal = ruta + ".tmp"
+
+            with open(ruta_temporal, "wb") as archivo:
+                archivo.write(datos_cifrados)
+
+            os.replace(ruta_temporal, ruta)
 
         except OSError as error:
             raise OSError(
                 f"No se pudo guardar el archivo {nombre_archivo}."
             ) from error
 
-    # Leer información de un archivo JSON
+    # Leer y descifrar información
     def cargar_datos(self, nombre_archivo):
         ruta = self.__obtener_ruta(nombre_archivo)
 
         if not os.path.exists(ruta):
+            ruta_anterior = os.path.join(
+                self.__carpeta_datos,
+                nombre_archivo
+            )
+
+            if os.path.exists(ruta_anterior):
+                raise ValueError(
+                    f"El archivo {nombre_archivo} "
+                    "todavía requiere migración."
+                )
+
             return []
 
         try:
-            with open(ruta, "r", encoding="utf-8") as archivo:
-                return json.load(archivo)
+            with open(ruta, "rb") as archivo:
+                datos_cifrados = archivo.read()
 
-        except json.JSONDecodeError as error:
+            datos_originales = self.__cifrador.decrypt(
+                datos_cifrados
+            )
+
+            return json.loads(
+                datos_originales.decode("utf-8")
+            )
+
+        except InvalidToken as error:
             raise ValueError(
-                f"El archivo {nombre_archivo} contiene información inválida."
+                f"No se pudo descifrar {nombre_archivo}. "
+                "La clave es incorrecta o el archivo fue alterado."
+            ) from error
+
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise ValueError(
+                f"El archivo {nombre_archivo} "
+                "contiene información inválida."
             ) from error
 
         except OSError as error:
