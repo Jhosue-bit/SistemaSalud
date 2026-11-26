@@ -163,3 +163,68 @@ def test_generar_reporte():
     assert resumen["total_citas"] == 1
     assert resumen["total_atenciones"] == 0
     assert len(reporte.obtener_citas_pendientes()) == 1
+
+
+
+def test_filtrar_citas_pendientes():
+    gestor_pacientes = GestorPacientes()
+    gestor_citas = GestorCitas()
+    gestor_atenciones = GestorAtenciones()
+
+    paciente = crear_paciente_prueba()
+    gestor_pacientes.registrar_paciente(paciente)
+
+    cita1 = Cita(
+        "C101", paciente,
+        "2026-11-26", "10:00",
+        "Consulta general"
+    )
+
+    cita2 = Cita(
+        "C102", paciente,
+        "2026-11-26", "11:00",
+        "Control medico"
+    )
+
+    cita2.cambiar_estado("Atendida")
+
+    gestor_citas.registrar_cita(cita1)
+    gestor_citas.registrar_cita(cita2)
+
+    reporte = Reporte(
+        gestor_pacientes,
+        gestor_citas,
+        gestor_atenciones
+    )
+
+    pendientes = reporte.obtener_citas_pendientes()
+
+    assert len(pendientes) == 1
+    assert pendientes[0]["estado"] == "Pendiente"
+
+
+def test_reporte_pacientes_sin_datos_sensibles():
+    gestor_pacientes = GestorPacientes()
+    gestor_citas = GestorCitas()
+    gestor_atenciones = GestorAtenciones()
+
+    paciente = crear_paciente_prueba()
+    gestor_pacientes.registrar_paciente(paciente)
+
+    reporte = Reporte(
+        gestor_pacientes,
+        gestor_citas,
+        gestor_atenciones
+    )
+
+    resultado = reporte.generar_reporte_pacientes()
+
+    assert len(resultado) == 1
+    assert resultado[0] == {
+        "id": "P100",
+        "nombres": "Maria",
+        "apellidos": "Lopez"
+    }
+
+    assert "dni" not in resultado[0]
+    assert "telefono" not in resultado[0]

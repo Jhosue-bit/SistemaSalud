@@ -24,15 +24,24 @@ class Reporte:
             "total_atenciones": self.__gestor_atenciones.contar_atenciones()
         }
 
-    # Obtener la lista de citas pendientes
+    # Obtener la lista de citas pendientes mediante filter()
     def obtener_citas_pendientes(self):
         citas = self.__gestor_citas.listar_citas()
 
         return list(filter(
-        lambda cita: cita["estado"] == "Pendiente",
-        citas
-    ))
+            lambda cita: cita["estado"] == "Pendiente",
+            citas
+        ))
 
-    # Generar un reporte de pacientes
+    # Generar un reporte de pacientes mediante map()
     def generar_reporte_pacientes(self):
-        return self.__gestor_pacientes.listar_pacientes()
+        pacientes = self.__gestor_pacientes.listar_pacientes()
+
+        return list(map(
+            lambda paciente: {
+                "id": paciente["id"],
+                "nombres": paciente["nombres"],
+                "apellidos": paciente["apellidos"]
+            },
+            pacientes
+        ))
